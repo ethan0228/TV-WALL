@@ -24,7 +24,7 @@
 4. 播放器出現後再等 3 秒（`PLAY_SETTLE_SECONDS`）讓它準備好，`Chrome Kiosk Player.app` 才確認全螢幕並按空白鍵。播放器的按鈕可能比它真正能回應更早出現，太早點擊會沒有反應。
 5. Canva 的 `/watch` 播放器載入後**不會自動播放**，而空白鍵需要「控制電腦」權限和鍵盤焦點，不一定送得到。所以腳本會透過 CDP 先把 kiosk 頁面帶到最前面，再觀察播放器時間：已在前進就不動作；沒有前進就在看得見的「播放」鈕上送出真正的滑鼠點擊（等同有人點擊，不需要 macOS 權限），並確認時間開始前進（等頁面載入完成後才點，最多試 3 次、每次間隔 3 秒）。仍失敗時，只有確定是暫停才改送空白鍵。以狀態為準，不會把播放中的簡報暫停。
 6. 等待「簡報總長度＋5 秒」後，透過 CDP 重新載入頁面，回到第 3 步。
-7. Chrome 當掉或被關閉時，腳本會結束，由 launchd 自動重新啟動整套流程。
+7. Chrome 當掉、被結束（`Cmd+Q`）時，腳本會在 5 秒內結束；kiosk 視窗被關掉（`Cmd+W`：macOS 上 Chrome 程序不會結束，只是沒有視窗）時，則在每輪重新載入前發現。兩種情況腳本都會關閉 Chrome 並結束，由 launchd 自動重新啟動整套流程。
 
 ## 系統需求
 
@@ -275,7 +275,7 @@ launchctl print-disabled gui/$(id -u user) | grep chrome-kiosk                  
 | `警告：這是 Canva 的編輯連結` | plist 裡放的是 `/edit` 編輯連結，改用[公開檢視連結](#2-建立公開檢視連結)。 |
 | 跳出「Chrome Kiosk Player 不允許傳送按鍵」 | 舊版的 Player App 沒有處理權限不足的錯誤，對話框會讓整個播放循環卡住（不會點「播放」、也不會重新載入）。更新到新版並重新安裝即可；新版沒有權限時會安靜跳過。 |
 | Player App 超過 30 秒沒有結束，已強制關閉 | Player App 停在權限提示上。到「系統設定 → 隱私權與安全性 → 自動化」允許，或忽略（不影響播放）。 |
-| Chrome 關掉、回到桌面 | 腳本每 5 秒確認一次 Chrome，關掉後約 10～15 秒內會由 launchd 重新開啟。`kiosk-error.log` 會記下「kiosk Chrome 已結束（…）」：`結束代碼 0` 表示 Chrome 自己正常結束；`被訊號 TERM／KILL 終止` 表示被其他程式關閉；`被訊號 SEGV／ABRT 終止` 表示 Chrome 當掉，可一併查看 `chrome.log`。反覆發生時，請保留這兩個檔案的最後幾十行以便排查。 |
+| Chrome 關掉、回到桌面 | 腳本每 5 秒確認一次 Chrome，關掉後約 10～15 秒內會由 launchd 重新開啟；只關掉視窗（`Cmd+W`）時，會在這一輪簡報預定播完、要重新載入時才發現並重新開啟（最久約一輪簡報的長度），`kiosk-error.log` 會記下「kiosk 視窗已被關閉」。Chrome 整個結束時會記下「kiosk Chrome 已結束（…）」：`結束代碼 0` 表示 Chrome 自己正常結束；`被訊號 TERM／KILL 終止` 表示被其他程式關閉；`被訊號 SEGV／ABRT 終止` 表示 Chrome 當掉，可一併查看 `chrome.log`。反覆發生時，請保留這兩個檔案的最後幾十行以便排查。 |
 | Chrome 開了但簡報沒有開始播放 | 查看 `kiosk.log` 和 `kiosk-error.log` 的「播放狀態」與「播放診斷」。`no-button`：頁面上找不到看得見的「播放」鈕，確認網址是 `/watch` 的公開檢視連結。`failed`：點了時間仍不前進；若診斷顯示 `"visibility":"hidden"`，表示 Chrome 認為頁面不在畫面上：螢幕已關閉、螢幕保護程式或鎖定畫面蓋住，或 Chrome 被縮小、在別的桌面空間。這是「播了一段時間後就不會自動播放」最常見的原因，請先更新到最新版重新安裝（會阻止螢幕關閉），並確認[建議設定](#建議讓電視牆無人看管也能持續運作)。回報問題時請附上「播放診斷」那一行。 |
 | 畫面一直重新開啟 Chrome | 查看 `kiosk-error.log`。常見原因是除錯埠被佔用：可在 plist 的 `EnvironmentVariables` 設定 `KIOSK_CDP_PORT` 換一個埠。 |
 | 點了「播放」沒反應，但手動點可以 | 播放器可能還沒準備好就被點擊。可在 plist 加上 `EnvironmentVariables`，把 `PLAY_SETTLE_SECONDS` 設長一點（預設 3 秒），重新安裝後生效：<br>`<key>EnvironmentVariables</key><dict><key>PLAY_SETTLE_SECONDS</key><string>8</string></dict>` |
@@ -301,7 +301,7 @@ sudo ./uninstall-for-user.sh user             # 實際移除
 | `install-for-user.sh` | 安裝程式：`sudo ./install-for-user.sh [帳號]` |
 | `uninstall-for-user.sh` | 移除程式：`sudo ./uninstall-for-user.sh [--dry-run] [--keep-logs] [帳號]` |
 | `chrome-kiosk.sh` | 主腳本：整理播放網址、啟動 kiosk Chrome、偵測長度、播放、定時重新載入；`--resolve-only <網址>` 只輸出整理後的網址 |
-| `kiosk-cdp.rb` | 透過 Chrome 遠端除錯介面操作 Canva 頁面：`duration`、`play`、`state`、`press-space`、`reload` |
+| `kiosk-cdp.rb` | 透過 Chrome 遠端除錯介面操作 Canva 頁面：`duration`、`play`、`state`、`press-space`、`reload`、`window` |
 | `Chrome Kiosk Player.applescript` | Player App 原始碼：確認全螢幕並按空白鍵開始播放 |
 | `com.example.chrome-kiosk.plist` | LaunchAgent 範本：播放網址、備援秒數、記錄檔位置 |
 

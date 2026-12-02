@@ -157,6 +157,18 @@ ensure_chrome_alive() {
     fi
 }
 
+# macOS 上關掉 kiosk 視窗（Cmd+W）時 Chrome 程序不會結束，只是沒有任何頁面，畫面停在桌面。
+# 每輪播完、重新載入前確認 Canva 頁面還在；找不到就關掉 Chrome，交給 launchd 重新啟動。
+# Chrome 沒有回應（例如忙碌中）不算，照常重新載入。
+ensure_window_open() {
+    local code=0
+    cdp window >/dev/null 2>&1 || code=$?
+    if (( code == 3 )); then
+        err "kiosk 視窗已被關閉（Chrome 仍在執行但沒有 Canva 頁面），關閉 Chrome 讓 launchd 重新啟動。"
+        exit 1
+    fi
+}
+
 # 等待期間每 5 秒確認一次 Chrome 還在。簡報可能長達十幾分鐘，
 # 若只在等待結束後才檢查，Chrome 中途關閉時畫面會停在桌面很久才恢復。
 watched_sleep() {
@@ -244,6 +256,8 @@ while true; do
 
     log "${SLEEP_SECONDS} 秒後重新載入並重新偵測。"
     watched_sleep "$SLEEP_SECONDS"
+
+    ensure_window_open
 
     # 透過 CDP 重新載入 kiosk 的 Canva 分頁；失敗時才退回 AppleScript。
     if ! cdp reload; then
