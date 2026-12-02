@@ -108,6 +108,7 @@ esac
     --remote-debugging-port="$KIOSK_CDP_PORT" \
     "$PLAY_URL" >>"$LOG_DIR/chrome.log" 2>&1 &
 CHROME_PID=$!
+CHROME_STARTED_AT=$SECONDS
 SLEEP_PID=""
 
 # Chrome 執行期間不讓顯示器與系統閒置睡眠（也不會啟動螢幕保護程式）。
@@ -157,6 +158,25 @@ ensure_chrome_alive() {
     fi
 }
 
+# macOS 上關掉 kiosk 視窗（Cmd+W）時 Chrome 程序不會結束，只是沒有任何頁面，畫面停在桌面。
+# 確認 Canva 頁面還在；連續兩次（約 10 秒）找不到就關掉 Chrome，交給 launchd 重新啟動。
+# Chrome 剛啟動的前 30 秒頁面可能還沒出現，不檢查；Chrome 沒有回應（例如忙碌中）也不算。
+MISSING_WINDOW_CHECKS=0
+ensure_window_open() {
+    (( SECONDS - CHROME_STARTED_AT >= 30 )) || return 0
+    local code=0
+    cdp window >/dev/null 2>&1 || code=$?
+    if (( code == 3 )); then
+        MISSING_WINDOW_CHECKS=$(( MISSING_WINDOW_CHECKS + 1 ))
+        if (( MISSING_WINDOW_CHECKS >= 2 )); then
+            err "kiosk 視窗已被關閉（Chrome 仍在執行但沒有 Canva 頁面），關閉 Chrome 讓 launchd 重新啟動。"
+            exit 1
+        fi
+    else
+        MISSING_WINDOW_CHECKS=0
+    fi
+}
+
 # 等待期間每 5 秒確認一次 Chrome 還在。簡報可能長達十幾分鐘，
 # 若只在等待結束後才檢查，Chrome 中途關閉時畫面會停在桌面很久才恢復。
 watched_sleep() {
@@ -166,6 +186,7 @@ watched_sleep() {
         interruptible_sleep "$chunk"
         remaining=$(( remaining - chunk ))
         ensure_chrome_alive
+        ensure_window_open
     done
 }
 

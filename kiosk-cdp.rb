@@ -10,6 +10,8 @@
 #   kiosk-cdp.rb state                輸出 playing / paused / unknown
 #   kiosk-cdp.rb press-space          在 Canva 頁面送出空白鍵（播放／暫停切換）
 #   kiosk-cdp.rb reload               重新載入 Canva 頁面
+#   kiosk-cdp.rb window               檢查 Canva 頁面還在：在 exit 0；Chrome 有回應但頁面不在（視窗被關掉）exit 3；
+#                                     Chrome 沒有回應 exit 2
 
 require "base64"
 require "json"
@@ -22,8 +24,8 @@ PORT = Integer(ENV.fetch("KIOSK_CDP_PORT", "9222"))
 COMMAND = ARGV[0].to_s
 WAIT_SECONDS = (ARGV[1] || "15").to_i
 
-unless %w[duration play state press-space reload].include?(COMMAND)
-  warn "用法：#{File.basename($PROGRAM_NAME)} duration [秒] | play | state | press-space | reload"
+unless %w[duration play state press-space reload window].include?(COMMAND)
+  warn "用法：#{File.basename($PROGRAM_NAME)} duration [秒] | play | state | press-space | reload | window"
   exit 2
 end
 
@@ -267,6 +269,22 @@ STATE_JS = <<~JAVASCRIPT
     }, 2500);
   })
 JAVASCRIPT
+
+# macOS 上關掉最後一個視窗（Cmd+W）不會結束 Chrome：程序還在，但沒有任何頁面。
+# 只看程序是否存在會以為一切正常，畫面卻停在桌面，所以另外檢查 Canva 頁面還在不在。
+if COMMAND == "window"
+  begin
+    response = Net::HTTP.start("127.0.0.1", PORT, open_timeout: 2, read_timeout: 2) do |http|
+      http.get("/json/list").body
+    end
+    found = JSON.parse(response).any? do |item|
+      item["type"] == "page" && item["url"].to_s.match?(%r{\Ahttps://([a-z0-9-]+\.)*canva\.(com|link)/})
+    end
+    exit(found ? 0 : 3)
+  rescue StandardError
+    exit 2
+  end
+end
 
 begin
   target = find_canva_target(COMMAND == "duration" ? WAIT_SECONDS : 5)
