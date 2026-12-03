@@ -7,8 +7,7 @@
 -- 開始播放最後由 kiosk 腳本透過 CDP 點「播放」鈕確認，不依賴這裡的空白鍵。
 
 on run
-    delay 5
-
+    -- 腳本已確認播放器出現、並透過 CDP 切成全螢幕後才執行這個 App，不需要再等頁面載入。
     try
         tell application "Google Chrome" to activate
     end try

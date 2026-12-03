@@ -181,19 +181,19 @@ JAVASCRIPT
 
 # 確保簡報在播放（以狀態為準，不是切換）：
 # Canva 的 /watch 播放器載入後不會自動播放；空白鍵是「播放／暫停」切換，而且要頁面有鍵盤焦點才收得到。
-# 做法：先把頁面帶到最前面，觀察 2.5 秒；時間有前進就不動作。否則在「看得見」的「播放」鈕中心
+# 做法：先把頁面帶到最前面，觀察 1.6 秒；時間有前進就不動作。否則在「看得見」的「播放」鈕中心
 # 送出真正的滑鼠點擊（CDP Input 事件，等同使用者點擊，不需要 macOS 權限），再確認時間開始前進，最多 3 次。
 PLAY_LABELS = %w[播放 Play 再生 재생 Reproducir Lire Abspielen Riproduci Reproduzir].freeze
 PAUSE_LABELS = %w[暫停 Pause 一時停止 일시정지 Pausa Pausieren].freeze
 
-# 時間（或影片）在 2.5 秒內有沒有前進。
+# 時間（或影片）在 1.6 秒內有沒有前進。播放器的時間每秒更新，1.6 秒內一定會變一次。
 ADVANCING_JS = <<~JAVASCRIPT
   new Promise((resolve) => {
     const times = () => Array.from(document.querySelectorAll('time')).map((item) => item.textContent.trim()).join('|');
     const videoPlaying = () => Array.from(document.querySelectorAll('video'))
       .some((video) => !video.paused && !video.ended && video.readyState > 2);
     const before = times();
-    setTimeout(() => resolve(videoPlaying() || before !== times()), 2500);
+    setTimeout(() => resolve(videoPlaying() || before !== times()), 1600);
   })
 JAVASCRIPT
 
@@ -253,7 +253,7 @@ DIAGNOSTICS_JS = <<~JAVASCRIPT
   })()
 JAVASCRIPT
 
-# 判斷是否正在播放：比較 2.5 秒前後播放器上的時間文字。
+# 判斷是否正在播放：比較 1.6 秒前後播放器上的時間文字。
 # 時間有變化或有影片在播 → playing；有「目前時間＋總長度」兩個以上時間但都沒動 → paused；
 # 其餘無法確定 → unknown（呼叫端遇到 unknown 不做任何動作，以免誤把播放中的簡報暫停）。
 STATE_JS = <<~JAVASCRIPT
@@ -267,7 +267,7 @@ STATE_JS = <<~JAVASCRIPT
       if (videoPlaying || before.join('|') !== after.join('|')) return resolve('playing');
       if (before.length >= 2 && before.length === after.length) return resolve('paused');
       resolve('unknown');
-    }, 2500);
+    }, 1600);
   })
 JAVASCRIPT
 
@@ -353,7 +353,20 @@ begin
     cdp(socket, "Input.dispatchKeyEvent", key.merge(type: "keyDown", text: " "))
     cdp(socket, "Input.dispatchKeyEvent", key.merge(type: "keyUp"))
   when "reload"
+    # 等新頁面真的換上來才結束：Page.reload 會立刻回傳，舊頁面還會留一下。
+    # 主迴圈接著就讀簡報長度、點「播放」，若還是舊頁面，點完就被重新載入洗掉。
+    evaluate(socket, "window.__kioskBeforeReload = true")
     cdp(socket, "Page.reload", ignoreCache: false)
+    deadline = Time.now + 15
+    loop do
+      sleep 0.5
+      fresh = begin
+        evaluate(socket, "window.__kioskBeforeReload !== true && document.readyState !== 'loading'")
+      rescue StandardError
+        false # 換頁途中執行環境會短暫消失。
+      end
+      break if fresh == true || Time.now >= deadline
+    end
   when "fullscreen"
     # 不需要任何 macOS 權限：直接請 Chrome 把視窗切成全螢幕。
     # --kiosk 通常已是全螢幕，但重新啟動時若視窗沒有取得焦點、被縮小或被退出全螢幕，就會停在一般視窗。

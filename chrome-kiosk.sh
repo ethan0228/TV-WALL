@@ -184,7 +184,8 @@ watched_sleep() {
 # 螢幕已經關閉時先把它喚醒（等同有人動了滑鼠），否則頁面仍是隱藏，點「播放」沒有作用。
 wake_display() {
     command -v caffeinate >/dev/null 2>&1 || return 0
-    caffeinate -u -t 2 >/dev/null 2>&1 || true
+    # 放到背景執行：caffeinate -t 會整整等完秒數才結束，不需要等它。
+    caffeinate -u -t 2 >/dev/null 2>&1 &
 }
 
 # 確認 kiosk 視窗是全螢幕。透過 CDP 直接請 Chrome 切換，不需要 macOS 權限；
@@ -242,10 +243,10 @@ start_playback() {
 }
 
 while true; do
-    # 先讓 Canva 建立播放器，再讀取媒體長度；仍會在播放前完成偵測。
-    watched_sleep 10
-
-    if DETECTED_DURATION="$(cdp duration 30)"; then
+    # 不先固定等待：讀取簡報長度會一直等到播放器出現（最多 40 秒，Chrome 第一次啟動較慢），
+    # 一出現就往下走。每輪的重新載入會等新頁面換上來才回傳，不會讀到舊頁面。
+    ensure_chrome_alive
+    if DETECTED_DURATION="$(cdp duration 40)"; then
         log "偵測到簡報長度：${DETECTED_DURATION} 秒"
     else
         DETECTED_DURATION=""
