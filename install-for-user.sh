@@ -53,7 +53,7 @@ rm -f "$TARGET_SUPPORT/detect-canva-duration.rb"
 # plist 不能用 ~，安裝時把範本裡的 __TARGET_HOME__ 換成目標使用者的家目錄。
 # 先做 XML 跳脫（plist 是 XML），再跳脫 sed 替換字串中有特殊意義的 \、# 和 &。
 ESCAPED_HOME="$(printf '%s' "$TARGET_HOME" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/[\\#&]/\\&/g')"
-sed "s#__TARGET_HOME__#$ESCAPED_HOME#g" "$SOURCE_DIR/com.example.chrome-kiosk.plist" >"$TARGET_PLIST"
+sed "s#__TARGET_HOME__#$ESCAPED_HOME#g" "$SOURCE_DIR/config.plist" >"$TARGET_PLIST"
 chown "$TARGET_USER:$TARGET_GROUP" "$TARGET_PLIST"
 chmod 644 "$TARGET_PLIST"
 plutil -lint "$TARGET_PLIST" >/dev/null

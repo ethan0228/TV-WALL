@@ -50,7 +50,7 @@ git clone https://github.com/ethan0228/TV-WALL.git
 cd TV-WALL
 ```
 
-編輯 `com.example.chrome-kiosk.plist` 的 `ProgramArguments`：
+編輯 `config.plist` 的 `ProgramArguments`：
 
 ```xml
 <array>
@@ -74,7 +74,7 @@ sudo ./install-for-user.sh user
 
 - 把腳本複製到 `~/Library/Application Support/Chrome Kiosk/`
 - 從 `Chrome Kiosk Player.applescript` 編譯出 `~/Applications/Chrome Kiosk Player.app`
-- 產生 `~/Library/LaunchAgents/com.example.chrome-kiosk.plist`
+- 依 `config.plist` 產生 `~/Library/LaunchAgents/com.example.chrome-kiosk.plist`（安裝後的檔名維持 launchd 的慣例，不會改）
 - 建立記錄檔資料夾 `~/Library/Logs/Chrome Kiosk/`
 - 清除先前留下的停用紀錄；若播放帳號已登入，立即啟動
 
@@ -166,7 +166,7 @@ Canva 複製到的是短網址（例如 `canva.link/abc123xyz`），**直接貼�
 
 ### 更換簡報
 
-修改 `com.example.chrome-kiosk.plist` 裡的網址後，重新執行安裝程式：
+修改 `config.plist` 裡的網址後，重新執行安裝程式：
 
 ```sh
 sudo ./install-for-user.sh user
@@ -303,7 +303,7 @@ sudo ./uninstall-for-user.sh user             # 實際移除
 | `chrome-kiosk.sh` | 主腳本：整理播放網址、啟動 kiosk Chrome、偵測長度、播放、定時重新載入；`--resolve-only <網址>` 只輸出整理後的網址 |
 | `kiosk-cdp.rb` | 透過 Chrome 遠端除錯介面操作 Canva 頁面：`duration`、`play`、`state`、`press-space`、`reload`、`window`、`fullscreen` |
 | `Chrome Kiosk Player.applescript` | Player App 原始碼：確認全螢幕並按空白鍵開始播放 |
-| `com.example.chrome-kiosk.plist` | LaunchAgent 範本：播放網址、備援秒數、記錄檔位置 |
+| `config.plist` | 設定檔（LaunchAgent 範本）：播放網址、備援秒數、記錄檔位置 |
 
 安裝後在播放帳號中的位置：
 
