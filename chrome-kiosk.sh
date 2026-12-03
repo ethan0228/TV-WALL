@@ -32,7 +32,7 @@ err() { log "$@" >&2; }
 
 # 要開啟的網址：可直接修改這一行，或用第一個參數覆寫。
 # 可以是 Canva 的短網址（canva.link/…）或完整網址，/view 會自動改成 /watch。
-URL="${1:-https://www.canva.com/design/DAHOJXEvb9o/x3tAF2xvq3cvdreokETpfA/watch?utm_content=DAHOJXEvb9o&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=he38cf48331}"
+URL="${1:-https://canva.link/yj-tvwall3}"
 DEFAULT_REFRESH_SECONDS="${2:-200}"
 POST_PLAY_DELAY_SECONDS=5
 CHROME_BINARY="${CHROME_BINARY:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
