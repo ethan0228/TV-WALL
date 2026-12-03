@@ -10,6 +10,7 @@
 #   kiosk-cdp.rb state                輸出 playing / paused / unknown
 #   kiosk-cdp.rb press-space          在 Canva 頁面送出空白鍵（播放／暫停切換）
 #   kiosk-cdp.rb reload               重新載入 Canva 頁面
+#   kiosk-cdp.rb fullscreen           確認 kiosk 視窗是全螢幕，不是就切成全螢幕；輸出 already / switched
 #   kiosk-cdp.rb window               檢查 Canva 頁面還在：在 exit 0；Chrome 有回應但頁面不在（視窗被關掉）exit 3；
 #                                     Chrome 沒有回應 exit 2
 
@@ -24,8 +25,8 @@ PORT = Integer(ENV.fetch("KIOSK_CDP_PORT", "9222"))
 COMMAND = ARGV[0].to_s
 WAIT_SECONDS = (ARGV[1] || "15").to_i
 
-unless %w[duration play state press-space reload window].include?(COMMAND)
-  warn "用法：#{File.basename($PROGRAM_NAME)} duration [秒] | play | state | press-space | reload | window"
+unless %w[duration play state press-space reload window fullscreen].include?(COMMAND)
+  warn "用法：#{File.basename($PROGRAM_NAME)} duration [秒] | play | state | press-space | reload | window | fullscreen"
   exit 2
 end
 
@@ -353,6 +354,19 @@ begin
     cdp(socket, "Input.dispatchKeyEvent", key.merge(type: "keyUp"))
   when "reload"
     cdp(socket, "Page.reload", ignoreCache: false)
+  when "fullscreen"
+    # 不需要任何 macOS 權限：直接請 Chrome 把視窗切成全螢幕。
+    # --kiosk 通常已是全螢幕，但重新啟動時若視窗沒有取得焦點、被縮小或被退出全螢幕，就會停在一般視窗。
+    window_id = cdp(socket, "Browser.getWindowForTarget", targetId: target["id"])["windowId"]
+    state = cdp(socket, "Browser.getWindowBounds", windowId: window_id).dig("bounds", "windowState")
+    if state == "fullscreen"
+      puts "already"
+    else
+      # 縮小中的視窗要先還原，才能切成全螢幕。
+      cdp(socket, "Browser.setWindowBounds", windowId: window_id, bounds: { windowState: "normal" }) if state == "minimized"
+      cdp(socket, "Browser.setWindowBounds", windowId: window_id, bounds: { windowState: "fullscreen" })
+      puts "switched (#{state})"
+    end
   end
   exit 0
 rescue StandardError => e
