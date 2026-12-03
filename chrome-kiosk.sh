@@ -187,8 +187,20 @@ wake_display() {
     caffeinate -u -t 2 >/dev/null 2>&1 || true
 }
 
+# 確認 kiosk 視窗是全螢幕。透過 CDP 直接請 Chrome 切換，不需要 macOS 權限；
+# Chrome 重新啟動後沒有進入全螢幕、被縮小或被退出全螢幕時，都會在這裡恢復。
+ensure_fullscreen() {
+    local result
+    if result="$(cdp fullscreen 2>/dev/null)"; then
+        [[ "$result" == already ]] || log "kiosk 視窗不是全螢幕，已切換為全螢幕（${result#switched }）。"
+    else
+        err "無法確認 kiosk 視窗是否為全螢幕。"
+    fi
+}
+
 start_playback() {
     wake_display
+    ensure_fullscreen
     # Player App 會等待頁面載入 5 秒、把 Chrome 帶到最前面並確認全螢幕，再按空白鍵（需要「控制電腦」權限）。
     # 用 -W 等它結束，但最多等 PLAYER_TIMEOUT_SECONDS 秒：第一次執行時的權限提示（或任何對話框）
     # 會讓 App 停住不結束，不能讓整個播放循環跟著卡住。
